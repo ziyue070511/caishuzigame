@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+ <html lang="zh-CN">
+ <head>
+ <meta charset="UTF-8" />
+ <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+ <title>猜数字游戏</title>
+ <style>
+   :root{
+     --bg:#080c12;
+     --panel:#101a24;
+     --line:#22384a;
+     --green:#33ff99;
+     --yellow:#ffdd55;
+     --red:#ff6262;
+     --text:#e2f4ff;
+     --dim:#83a7b8;
+   }
+   *{box-sizing:border-box;font-family:Consolas,"Courier New",monospace}
+   body{
+     margin:0;
+     min-height:100vh;
+     background:radial-gradient(circle at top,#142b3a,var(--bg) 65%);
+     color:var(--text);
+     display:flex;
+     align-items:center;
+     justify-content:center;
+     padding:24px;
+   }
+   .box{
+     width:min(760px,100%);
+     background:var(--panel);
+     border:1px solid var(--line);
+     border-radius:18px;
+     padding:24px;
+     box-shadow:0 0 40px rgba(51,255,153,.08);
+   }
+   h1{margin:0 0 8px;font-size:26px;color:var(--green)}
+   .sub{color:var(--dim);margin-bottom:18px}
+   .config{
+     display:flex;
+     flex-wrap:wrap;
+     gap:12px;
+     align-items:center;
+     margin-bottom:18px;
+   }
+   label{font-size:14px;color:var(--dim)}
+   input[type="number"]{
+     width:80px;
+     background:#071118;
+     color:var(--text);
+     border:1px solid var(--line);
+     border-radius:8px;
+     padding:8px;
+     font-size:16px;
+     text-align:center;
+   }
+   button{
+     background:#092b1e;
+     color:var(--green);
+     border:1px solid #17744e;
+     padding:10px 16px;
+     border-radius:10px;
+     cursor:pointer;
+     font-weight:bold;
+   }
+   button:hover{background:#0f3d29}
+   .status{
+     display:flex;
+     justify-content:space-between;
+     margin:14px 0;
+     color:var(--dim);
+   }
+   .current{
+     display:flex;
+     gap:10px;
+     justify-content:center;
+     margin:18px 0;
+   }
+   .slot{
+     width:58px;
+     height:70px;
+     border-radius:12px;
+     background:#071118;
+     border:1px solid var(--line);
+     display:flex;
+     align-items:center;
+     justify-content:center;
+     font-size:34px;
+     font-weight:bold;
+   }
+   .history{display:flex;flex-direction:column;gap:10px;margin:18px 0}
+   .row{display:flex;gap:10px;justify-content:center}
+   .cell{
+     width:52px;
+     height:60px;
+     border-radius:10px;
+     display:flex;
+     align-items:center;
+     justify-content:center;
+     font-size:28px;
+     font-weight:bold;
+     background:#071118;
+     border:1px solid var(--line);
+   }
+   .green{background:#074026;color:var(--green);border-color:#158250}
+   .yellow{background:#3b320a;color:var(--yellow);border-color:#8a731b}
+   .red{background:#380f12;color:var(--red);border-color:#772222}
+   .pad{
+     display:grid;
+     grid-template-columns:repeat(5,1fr);
+     gap:10px;
+     margin-top:18px;
+   }
+   .pad button{font-size:20px;padding:14px 8px}
+   .msg{margin-top:16px;min-height:28px;font-weight:bold}
+   .win{color:var(--green)}
+   .lose{color:var(--red)}
+   @media (max-width:560px){
+     .slot{width:42px;height:54px;font-size:26px}
+     .cell{width:38px;height:46px;font-size:22px}
+   }
+ </style>
+ </head>
+ <body>
+   <div class="box">
+     <h1>猜数字游戏</h1>
+     <div class="sub">绿色 = 数字 &amp; 位置正确｜黄色 = 数字存在但位置错｜红色 = 不存在</div>
+     <div class="config">
+       <label>密码位数</label>
+       <input id="lenInput" type="number" min="3" max="8" value="5">
+       <label>尝试次数</label>
+       <input id="tryInput" type="number" min="3" max="12" value="6">
+       <button onclick="startGame()">开始游戏</button>
+     </div>
+     <div class="status">
+       <span id="remain">剩余次数：--</span>
+       <span id="state">待机</span>
+     </div>
+     <div class="current" id="currentBox"></div>
+     <div class="history" id="historyBox"></div>
+     <div class="pad">
+       <button onclick="pushDigit('0')">0</button>
+       <button onclick="pushDigit('1')">1</button>
+       <button onclick="pushDigit('2')">2</button>
+       <button onclick="pushDigit('3')">3</button>
+       <button onclick="pushDigit('4')">4</button>
+       <button onclick="pushDigit('5')">5</button>
+       <button onclick="pushDigit('6')">6</button>
+       <button onclick="pushDigit('7')">7</button>
+       <button onclick="pushDigit('8')">8</button>
+       <button onclick="pushDigit('9')">9</button>
+       <button onclick="backspace()">退格</button>
+       <button onclick="submitGuess()">确认</button>
+     </div>
+     <div class="msg" id="msg"></div>
+   </div>
+ <script>
+   let secret = [];
+   let current = [];
+   let maxTry = 6;
+   let remain = 6;
+   let running = false;
+   function randomSecret(len){
+     const arr = [];
+     for(let i = 0; i < len; i++){
+       arr.push(Math.floor(Math.random() * 10).toString());
+     }
+     return arr;
+   }
+   function clamp(v, min, max){
+     if(Number.isNaN(v)) return min;
+     return Math.max(min, Math.min(max, v));
+   }
+   function startGame(){
+     const len = clamp(parseInt(document.getElementById('lenInput').value), 3, 8);
+     maxTry = clamp(parseInt(document.getElementById('tryInput').value), 3, 12);
+     remain = maxTry;
+     secret = randomSecret(len);
+     current = [];
+     running = true;
+     document.getElementById('historyBox').innerHTML = '';
+     document.getElementById('msg').textContent = '';
+     document.getElementById('state').textContent = '游戏中…';
+     render();
+   }
+   function pushDigit(d){
+     if(!running) return;
+     if(current.length >= secret.length) return;
+     current.push(d);
+     render();
+   }
+   function backspace(){
+     if(!running) return;
+     current.pop();
+     render();
+   }
+   function judge(answer, guess){
+     const marks = new Array(answer.length).fill('red');
+     const answerCount = {};
+     // 先判定绿色
+     for(let i = 0; i < answer.length; i++){
+       if(answer[i] === guess[i]){
+         marks[i] = 'green';
+       }else{
+         answerCount[answer[i]] = (answerCount[answer[i]] || 0) + 1;
+       }
+     }
+     // 再判定黄色（兼容重复数字）
+     for(let i = 0; i < answer.length; i++){
+       if(marks[i] !== 'green'){
+         if(answerCount[guess[i]] > 0){
+           marks[i] = 'yellow';
+           answerCount[guess[i]]--;
+         }
+       }
+     }
+     return marks;
+   }
+   function submitGuess(){
+     if(!running) return;
+     if(current.length !== secret.length){
+       document.getElementById('msg').textContent = '输入长度不对！';
+       return;
+     }
+     const result = judge(secret, current);
+     addHistory(current, result);
+     const allGreen = result.every(x => x === 'green');
+     remain--;
+     if(allGreen){
+       running = false;
+       document.getElementById('state').textContent = '胜利';
+       document.getElementById('msg').innerHTML = '<span class="win">🎉 恭喜！你猜对啦！</span>';
+     }else if(remain <= 0){
+       running = false;
+       document.getElementById('state').textContent = '失败';
+       document.getElementById('msg').innerHTML =
+         `<span class="lose">😥 游戏结束！答案：${secret.join('')}</span>`;
+     }
+     current = [];
+     render();
+   }
+   function addHistory(guess, marks){
+     const row = document.createElement('div');
+     row.className = 'row';
+     guess.forEach((d, i) => {
+       const c = document.createElement('div');
+       c.className = 'cell ' + marks[i];
+       c.textContent = d;
+       row.appendChild(c);
+     });
+     document.getElementById('historyBox').appendChild(row);
+   }
+   function render(){
+     const box = document.getElementById('currentBox');
+     box.innerHTML = '';
+     for(let i = 0; i < secret.length; i++){
+       const s = document.createElement('div');
+       s.className = 'slot';
+       s.textContent = current[i] || '';
+       box.appendChild(s);
+     }
+     document.getElementById('remain').textContent = '剩余次数：' + remain;
+   }
+   document.addEventListener('keydown', e => {
+     if(/^[0-9]$/.test(e.key)) pushDigit(e.key);
+     if(e.key === 'Backspace') backspace();
+     if(e.key === 'Enter') submitGuess();
+   });
+   startGame();
+ </script>
+ </body>
+ </html>
